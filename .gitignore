@@ -1,0 +1,28 @@
+# Ignore object files and temporary build artifacts
+*.o
+*.ko
+*.mod.c
+*.mod
+*.order
+*.symvers
+*.cmd
+
+# Ignore backup files
+.*.swp
+*~
+
+# Ignore compiled module and dependencies
+Module.markers
+Module.symvers
+modules.order
+modules.builtin
+modules.builtin.modinfo
+
+# Ignore directories created during compilation
+*.tmp_versions/
+*.cache.mk
+*.dwo
+*.d
+*.dts.d
+*.dwo.d
+*.cmd
