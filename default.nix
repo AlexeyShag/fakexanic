@@ -1,13 +1,15 @@
-{ lib
-, cmake
-, exanic-tools
-, gcc
-, linux
-}: 
-gcc.stdenv.mkDerivation rec {
+{
+  lib,
+  cmake,
+  exanic-tools,
+  stdenv,
+  kernel,
+  version ? "dirty"
+}:
+stdenv.mkDerivation {
   pname = "fakexanic";
-  version = "0.1.0";
-  
+  inherit version;
+
   src = ./.;
 
   nativeBuildInputs = [exanic-tools];
@@ -15,12 +17,13 @@ gcc.stdenv.mkDerivation rec {
 
   makeFlags = [
     "EXTRA_CFLAGS=-I${exanic-tools}/include"
-    "KDIR=${linux.dev}/lib/modules/${linux.modDirVersion}/build"
+    "KDIR=${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
+    ''FAKEXANIC_VERSION="${version}"''
   ];
   buildFlags = ["modules"];
   installTargets = ["install-modules"];
   installFlags = ["INSTALL_MOD_PATH=\${out}"];
 
-  LINUX_VERSION ="${linux.modDirVersion}";
-  LINUX_SRC="${linux.dev}";
+  LINUX_VERSION = kernel.modDirVersion;
+  LINUX_SRC = kernel.dev;
 }

@@ -3,61 +3,77 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # nixpkgs.follows = "nixpkgs";
-
-    utils.url = "github:numtide/flake-utils";
+    flake-parts.url = "github:hercules-ci/flake-parts";
   };
 
-  outputs = { self, nixpkgs, ... }@inputs: inputs.utils.lib.eachSystem [
-    "x86_64-linux"
-  ] (system: let
+  outputs = inputs @ {
+    self,
+    flake-parts,
+    nixpkgs,
+    ...
+  }:
+    flake-parts.lib.mkFlake {inherit inputs;} {
+      systems = ["x86_64-linux"];
 
-      pkgs = import nixpkgs {
-        inherit system;
-        overlays = [];
+      flake = {
+        overlays.default = final: prev: {
+          exanic-tools = prev.exanic-tools or final.callPackage ./pkgs/exanic-tools {};
+
+          # This does not also update `linuxPackages_*` — there is currently no way to override it properly.
+          linuxPackagesFor = kernel:
+            (prev.linuxPackagesFor kernel).extend (final: prev: {
+              fakexanic = final.callPackage ./. {
+                version = self.rev or "dirty";
+              };
+            });
+
+          linuxPackages_6_1 = final.linuxPackagesFor final.linuxKernel.kernels.linux_6_1;
+        };
       };
 
-      linux = pkgs.linux_5_15;
+      perSystem = {
+        config,
+        self',
+        inputs',
+        pkgs,
+        system,
+        ...
+      }: {
+        _module.args.pkgs = import nixpkgs {
+          inherit system;
+          overlays = [self.overlays.default];
+        };
 
-      exanic-tools = (pkgs.callPackage ./pkgs/exanic-tools/default.nix {
-      }).overrideDerivation (oldAttrs: {patches = oldAttrs.patches or [] ++ [./pkgs/exanic-tools/disable_pci_driver_checking.patch];});
-  in {
-    packages = {
-      default = pkgs.callPackage ./default.nix {
-        exanic-tools = exanic-tools;
-        linux = linux;
+        packages = {
+          default = pkgs.linuxPackages_6_1.fakexanic;
+          exanic-tools = pkgs.exanic-tools;
+        };
+
+        apps.testVm = let
+          nixos = inputs.nixpkgs.lib.nixosSystem {
+            inherit pkgs system;
+            modules = [
+              ./vm/configuration.nix
+            ];
+          };
+        in {
+          type = "app";
+          program = toString (pkgs.writers.writeBash "testVm" ''
+            # /tmp/shared
+            if [ -z "$SHARED_DIR" ]; then
+              export SHARED_DIR="$PWD"
+            fi
+
+            export QEMU_OPTS="-nographic -cpu host $QEMU_OPTS"
+
+            if [ -z "$QEMU_NET_OPTS" ]; then
+              export QEMU_NET_OPTS="hostfwd=tcp::13370-:22"
+            fi
+            exec ${nixos.config.system.build.vm}/bin/run-nixos-vm "$@"
+          '');
+        };
+
+        formatter = pkgs.alejandra;
       };
-      fakexanic-tools = exanic-tools;
     };
-
-    apps.testVm = let 
-      nixos = nixpkgs.lib.nixosSystem {
-        pkgs = pkgs;
-        system = system;
-        modules =
-          [
-            ./vm/configuration.nix
-            ({ pkgs, ... }: {
-              environment.systemPackages = [ exanic-tools ];
-            })
-          ];
-      };
-    in {
-      type = "app";
-      program =  toString (pkgs.writers.writeBash "testVm" ''
-        # /tmp/shared
-        if [ -z "$SHARED_DIR" ]; then
-          export SHARED_DIR="$PWD"
-        fi
-
-        export QEMU_OPTS="-nographic -cpu host $QEMU_OPTS"
-
-
-        if [ -z "$QEMU_NET_OPTS" ]; then
-          export QEMU_NET_OPTS="hostfwd=tcp::13370-:22"
-        fi
-        exec ${nixos.config.system.build.vm}/bin/run-nixos-vm "$@"
-      '');
-    };
-  });
 }

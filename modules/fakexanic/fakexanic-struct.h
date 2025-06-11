@@ -40,6 +40,7 @@ struct fakexanic {
     struct fakexanic_port ports[NUM_PORTS];
 
     spinlock_t lock;
+    spinlock_t lock_light;
 
     short num_ports;
     short id;

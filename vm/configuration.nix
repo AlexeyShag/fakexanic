@@ -5,10 +5,9 @@
   ...
 }:
 with lib; {
-  imports = [];
-
-  # boot.kernelPackages = pkgs;
-  boot.kernelPackages = pkgs.linuxPackagesFor (pkgs.linux_5_15);
+  boot.kernelPackages = pkgs.linuxPackages_5_15;
+  # boot.extraModulePackages = with config.boot.kernelPackages; [fakexanic];
+  # boot.kernelModules = ["fakexanic"];
 
   # VM specs.
   virtualisation.vmVariant.virtualisation = {
@@ -29,8 +28,12 @@ with lib; {
 
   # Enable SSH.
   services.openssh.enable = true;
-  services.openssh.settings.PermitRootLogin = "yes";
-  users.extraUsers.root.password = "1";
+  services.openssh.settings = {
+    PermitRootLogin = "yes";
+    PermitEmptyPasswords = "yes";
+  };
+  security.pam.services.sshd.allowNullPassword = true;
+  users.extraUsers.root.hashedPassword = "";
   users.mutableUsers = false;
 
   system.stateVersion = "21.03";
@@ -43,6 +46,7 @@ with lib; {
     vim
     htop
     tcpdump
+    exanic-tools
   ];
 
   networking.firewall.enable = false;

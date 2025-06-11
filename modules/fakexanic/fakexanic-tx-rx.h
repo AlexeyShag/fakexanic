@@ -54,9 +54,6 @@ int write_packet_to_rx(struct fakexanic_port* port, char* packet, size_t len) {
 
     packet_offset = 0;
 
-    printk(KERN_DEBUG "write packet to rx  with len=%zu", len);
-    // DEBUG
-    // print_hex_once("print msg to rx", packet, len);
     while (packet_offset < len) {
         chunk_len = (len - packet_offset < 120) ? len - packet_offset : 120;
         memcpy(port->rx_region_virt + offset, packet + packet_offset, chunk_len);
@@ -78,8 +75,6 @@ int write_packet_to_rx(struct fakexanic_port* port, char* packet, size_t len) {
 
     port->rx_last_chunk_offset = offset;
     port->rx_last_generation = generation;
-
-    printk(KERN_DEBUG "Current ndev state offset: %zu, gen: %zu", port->rx_last_chunk_offset, port->rx_last_generation);
     return 0;
 }
 
@@ -96,7 +91,7 @@ int get_next_packet_size(struct fakexanic_port* port) {
     size_t offset = port->rx_read_chunk_offset;
     size_t chunk_len = 0;
 
-    while (1) {
+    while (chunk_len < 10000) {
         struct rx_chunk_info* chunk_info = (struct rx_chunk_info*)(port->rx_region_virt + offset + 120);
         chunk_len += (chunk_info->length != 0) ? chunk_info->length : 120;
         if (chunk_info->length != 0) {
@@ -138,10 +133,6 @@ int get_packet_from_rx(struct fakexanic_port* port, char* data, size_t len) {
         return -1;
     }
 
-
-    printk(KERN_DEBUG "Current state offset: %zu, gen: %zu", port->rx_read_chunk_offset, port->rx_read_generation);
-    // DEBUG
-    // print_hex_once("got msg from rx", data, len);
     return 0;
 }
 
@@ -157,7 +148,6 @@ int send_packet_from_rx_to_netdev(struct fakexanic_port* port) {
     }
 
     pkt_len = get_next_packet_size(port);
-    printk(KERN_INFO "Found packet in rx ring size: %u", pkt_len);
 
     skb = alloc_skb(pkt_len + LL_RESERVED_SPACE(dev), GFP_KERNEL);
 
@@ -167,19 +157,10 @@ int send_packet_from_rx_to_netdev(struct fakexanic_port* port) {
     get_packet_from_rx(port, data, pkt_len);
 
     // Set up the socket buffer for transmission
-    skb->dev = dev;
-    skb->protocol = htons(ETH_P_LOOP);
-    skb->pkt_type = PACKET_LOOPBACK;
-    skb->priority = 0;
-
-    // Transmit the packet
-    if (netif_rx_ni(skb) < 0) {
-        printk(KERN_ERR "Failed to send packet\n");
-        kfree_skb(skb); // Free the skb in case of error
-    } else {
-        printk(KERN_INFO "Packet sent successfully\n");
-    }
-
+    skb->protocol = eth_type_trans(skb, dev);
+    skb->ip_summed = CHECKSUM_UNNECESSARY;
+ 
+    netif_receive_skb(skb);
     return 1;
 }
 
@@ -207,7 +188,7 @@ int send_packet_from_tx_to_rx(struct fakexanic* fakexanic, struct fakexanic_ctx*
     if (tx_command == tx_port->last_readed_offset || tx_command == (uint32_t)(-1)) {
         return 0;
     }
-    
+
     do {
         if (tx_port->last_readed_offset == -1) {
             tx_port->last_readed_offset = tx_port->offset;
@@ -223,7 +204,7 @@ int send_packet_from_tx_to_rx(struct fakexanic* fakexanic, struct fakexanic_ctx*
 
         tx_chunk = (struct tx_chunk*)(tx_buffer + tx_port->last_readed_offset);
         tx_port->last_chunk_size = CACHE_ALIGN(tx_chunk->length + sizeof(tx_chunk));
-        write_packet_to_rx(&fakexanic->ports[port_num], tx_chunk->payload, tx_chunk->length);
+        write_packet_to_rx(&fakexanic->ports[port_num], tx_chunk->payload + 2, tx_chunk->length - 2);
         feedback_id = tx_chunk->feedback_id;
         feedback_slot_index = tx_chunk->feedback_slot_index;
         memset(tx_buffer + tx_port->last_readed_offset, 0, tx_chunk->length + sizeof(tx_chunk));
