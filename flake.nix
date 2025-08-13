@@ -27,7 +27,8 @@
               };
             });
 
-          linuxPackages_6_1 = final.linuxPackagesFor final.linuxKernel.kernels.linux_6_1;
+          # linuxPackages_6_1 = final.linuxPackagesFor final.linuxKernel.kernels.linux_6_1;
+          linuxPackages_6_6 = final.linuxPackagesFor final.linuxKernel.kernels.linux_6_6;
         };
       };
 
@@ -45,7 +46,7 @@
         };
 
         packages = {
-          default = pkgs.linuxPackages_6_1.fakexanic;
+          default = pkgs.linuxPackages_6_6.fakexanic;
           exanic-tools = pkgs.exanic-tools;
         };
 
